@@ -1,0 +1,22 @@
+# Force LF line endings for all text files across platforms (Windows 11 / POSIX)
+* text=auto eol=lf
+
+# Explicit text rules (LF)
+*.py text eol=lf
+*.md text eol=lf
+*.sql text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.svg text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.txt text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# SQLite binary artifacts (never apply text/CRLF normalization)
+*.db binary
+*.db-wal binary
+*.db-shm binary

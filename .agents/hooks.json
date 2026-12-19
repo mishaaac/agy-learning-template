@@ -1,0 +1,62 @@
+{
+  "agy-learning-session-start": {
+    "enabled": false,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event SessionStart",
+        "timeout": 15
+      }
+    ]
+  },
+  "agy-learning-pre-tool-use": {
+    "enabled": false,
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file|run_command|call_mcp_tool|mcp_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event PreToolUse",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "agy-learning-post-tool-use": {
+    "enabled": false,
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event PostToolUse",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "agy-learning-pre-invocation": {
+    "enabled": false,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event PreInvocation",
+        "timeout": 15
+      }
+    ]
+  },
+  "agy-learning-stop": {
+    "enabled": false,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event Stop",
+        "timeout": 15
+      }
+    ]
+  }
+}

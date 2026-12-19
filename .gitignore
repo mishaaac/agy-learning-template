@@ -1,0 +1,24 @@
+# SQLite WAL runtime files (do not ignore *.db)
+*.db-wal
+*.db-shm
+
+# Python caches and local virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+
+# Obsidian vault transient state
+student/vault/.trash/
+student/vault/.obsidian/workspace.json
+student/vault/.obsidian/workspace-mobile.json
+
+# VS Code workspace settings (track only settings.json)
+.vscode/*
+!.vscode/settings.json
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
