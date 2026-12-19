@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Galería de Mastery Cards — {{STUDENT_NAME}} | agy learning</title>
+  <link rel="stylesheet" href="./assets/theme.css">
+  <style>
+    /* Catppuccin Mocha Peach baseline signature */
+    :root { --ctp-base: #1e1e2e; --ctp-peach: #fab387; }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="agy-shell">
+    <nav class="agy-topbar no-print" aria-label="Navegación principal">
+      <strong>agy learning v2.0.0 — Galería</strong>
+      <div class="agy-nav">
+        <a class="agy-btn agy-btn-primary" href="./index.html">Galería</a>
+        <a class="agy-btn" href="./map.html">Mapa Tiers 0–8</a>
+        <a class="agy-btn" href="./glossary.html">Glosario Vivo</a>
+      </div>
+    </nav>
+
+    <section class="gallery-hero-grid">
+      <article class="bento-card" aria-label="Ficha RPG del estudiante">
+        <h2><img class="bento-icon" src="./assets/icons/shield.svg" alt="">Ficha RPG del Estudiante</h2>
+        {{RPG_PROFILE_HTML}}
+      </article>
+
+      <article class="bento-card" aria-label="Próximo Boss Fight">
+        <h2><img class="bento-icon" src="./assets/icons/trophy.svg" alt="">Próximo Boss Fight</h2>
+        {{NEXT_BOSS_HTML}}
+      </article>
+    </section>
+
+    <section class="filter-bar no-print" aria-label="Filtros de tarjetas">
+      <input type="search" class="agy-input" data-agy-search placeholder="Buscar card por tema o concepto...">
+      <select class="agy-select" data-agy-filter-tier aria-label="Filtrar por Tier">
+        <option value="all">Todos los Tiers</option>
+        <option value="0">Tier 0</option>
+        <option value="1">Tier 1</option>
+        <option value="2">Tier 2</option>
+        <option value="3">Tier 3</option>
+        <option value="4">Tier 4</option>
+        <option value="5">Tier 5</option>
+        <option value="6">Tier 6</option>
+        <option value="7">Tier 7</option>
+        <option value="8">Tier 8</option>
+      </select>
+      <select class="agy-select" data-agy-filter-status aria-label="Filtrar por estado">
+        <option value="all">Todos los estados</option>
+        <option value="consolidated">Consolidado</option>
+        <option value="decaying">Decaying</option>
+        <option value="passed">Boss Superado</option>
+      </select>
+    </section>
+
+    <main class="cards-grid" aria-label="Tarjetas desbloqueadas">
+      {{CARDS_GRID_HTML}}
+    </main>
+  </div>
+
+  <script src="./manifest.js"></script>
+  <script src="./assets/cards.js"></script>
+</body>
+</html>

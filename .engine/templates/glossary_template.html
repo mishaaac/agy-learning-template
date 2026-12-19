@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glosario Vivo — {{STUDENT_NAME}} | agy learning</title>
+  <link rel="stylesheet" href="./assets/theme.css">
+  <style>
+    /* Catppuccin Mocha Peach baseline signature */
+    :root { --ctp-base: #1e1e2e; --ctp-peach: #fab387; }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="agy-shell">
+    <nav class="agy-topbar no-print" aria-label="Navegación principal">
+      <strong>Glosario Vivo — {{LANGUAGE_LABEL}}</strong>
+      <div class="agy-nav">
+        <a class="agy-btn" href="./index.html">Galería</a>
+        <a class="agy-btn" href="./map.html">Mapa Tiers 0–8</a>
+        <a class="agy-btn agy-btn-primary" href="./glossary.html">Glosario Vivo</a>
+      </div>
+    </nav>
+
+    <section class="filter-bar no-print" aria-label="Búsqueda en el glosario">
+      <input type="search" class="agy-input" data-agy-search placeholder="Filtrar término, definición o categoría...">
+    </section>
+
+    <main class="glossary-list" aria-label="Términos del glosario">
+      {{GLOSSARY_ITEMS_HTML}}
+    </main>
+  </div>
+
+  <script src="./manifest.js"></script>
+  <script src="./assets/cards.js"></script>
+</body>
+</html>

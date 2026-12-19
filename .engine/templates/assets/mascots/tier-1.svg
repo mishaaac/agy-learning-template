@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+  <title>Tier 1 Control Flow Compass</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#181825" stroke="#f9e2af" stroke-width="2"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#fab387" stroke-width="3"/><path d="M32 15 L39 32 L32 49 L25 32 Z" fill="#f9e2af"/><circle cx="32" cy="32" r="3.5" fill="#1e1e2e"/>
+</svg>

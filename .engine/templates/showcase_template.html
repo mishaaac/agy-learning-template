@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Showcase de Dominio — {{STUDENT_NAME}} | agy learning</title>
+  <!-- agy:external-css-start --><link rel="stylesheet" href="../cards/assets/theme.css"><!-- agy:external-css-end -->
+  <style>
+    /* Catppuccin Mocha Peach baseline signature */
+    :root { --ctp-base: #1e1e2e; --ctp-peach: #fab387; }
+    @media print { .no-print, .extended-history { display: none !important; } .bento-card { break-inside: avoid; } }
+{{SHOWCASE_INLINE_CSS}}
+  </style>
+</head>
+<body data-standalone="{{STANDALONE_FLAG}}">
+  <div class="agy-shell">
+    <header class="card-hero">
+      <div class="card-hero-brand">
+        <img class="card-mascot" src="{{HERO_MASCOT_SRC}}" alt="Emblema Showcase">
+        <div>
+          <h1 class="card-title">Portafolio de Dominio — {{STUDENT_NAME}}</h1>
+          <p class="card-subtitle">{{LANGUAGE_LABEL}} · {{SHOWCASE_SUBTITLE}}</p>
+        </div>
+      </div>
+      <button type="button" class="agy-btn agy-btn-primary no-print" data-agy-print>
+        <img class="bento-icon" src="{{PRINT_ICON_SRC}}" alt="">
+        Imprimir / PDF
+      </button>
+    </header>
+
+    <section class="kpi-strip" aria-label="Resumen cuantitativo">
+      <div class="kpi-pill">
+        <span class="kpi-label">Temas Consolidados</span>
+        <span class="kpi-value">{{KPI_CONSOLIDATED}}</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-label">Bosses Superados</span>
+        <span class="kpi-value">{{KPI_BOSSES}}</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-label">Promedio Dominio</span>
+        <span class="kpi-value">{{KPI_AVG_SCORE}}</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-label">Expansiones DLC</span>
+        <span class="kpi-value">{{KPI_EXPANSIONS}}</span>
+      </div>
+    </section>
+
+    <section class="bento-grid">
+      <article class="bento-card">
+        <h2><img class="bento-icon" src="{{SHIELD_ICON_SRC}}" alt="">Perfil Técnico y Meta</h2>
+        {{SHOWCASE_PROFILE_HTML}}
+      </article>
+      <article class="bento-card">
+        <h2><img class="bento-icon" src="{{TROPHY_ICON_SRC}}" alt="">Hitos y Jefes de Tier</h2>
+        {{SHOWCASE_BOSSES_HTML}}
+      </article>
+    </section>
+
+    <section style="margin-top: 1.25rem;">
+      <h2 style="color: var(--ctp-peach);">Tarjetas de Dominio Destacadas</h2>
+      <div class="cards-grid">
+        {{SHOWCASE_CARDS_HTML}}
+      </div>
+    </section>
+  </div>
+
+  <!-- agy:external-js-start --><script src="../cards/assets/cards.js"></script><!-- agy:external-js-end -->
+  <script>
+{{SHOWCASE_INLINE_JS}}
+  </script>
+</body>
+</html>

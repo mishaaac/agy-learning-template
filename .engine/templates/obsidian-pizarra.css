@@ -1,0 +1,182 @@
+/* agy learning v2.0.0 — Obsidian Pizarra Snippet (Catppuccin Mocha Peach, ADR-017)
+ * Self-contained local typography and palette tokens with zero external network dependencies.
+ */
+
+:root,
+.theme-dark,
+.theme-light {
+  /* 16 Canonical Catppuccin Mocha Peach Tokens (Hex + RGB) */
+  --ctp-base: #1e1e2e;
+  --ctp-base-rgb: 30, 30, 46;
+  --ctp-mantle: #181825;
+  --ctp-mantle-rgb: 24, 24, 37;
+  --ctp-crust: #11111b;
+  --ctp-crust-rgb: 17, 17, 27;
+  --ctp-surface0: #313244;
+  --ctp-surface0-rgb: 49, 50, 68;
+  --ctp-surface1: #45475a;
+  --ctp-surface1-rgb: 69, 71, 90;
+  --ctp-surface2: #585b70;
+  --ctp-surface2-rgb: 88, 91, 112;
+  --ctp-overlay0: #6c7086;
+  --ctp-overlay0-rgb: 108, 112, 134;
+  --ctp-overlay1: #7f849c;
+  --ctp-overlay1-rgb: 127, 132, 156;
+  --ctp-subtext0: #a6adc8;
+  --ctp-subtext0-rgb: 166, 173, 200;
+  --ctp-subtext1: #bac2de;
+  --ctp-subtext1-rgb: 186, 194, 222;
+  --ctp-text: #cdd6f4;
+  --ctp-text-rgb: 205, 214, 244;
+  --ctp-peach: #fab387;
+  --ctp-peach-rgb: 250, 179, 135;
+  --ctp-green: #a6e3a1;
+  --ctp-green-rgb: 166, 227, 161;
+  --ctp-red: #f38ba8;
+  --ctp-red-rgb: 243, 139, 168;
+  --ctp-yellow: #f9e2af;
+  --ctp-yellow-rgb: 249, 226, 175;
+  --ctp-blue: #89b4fa;
+  --ctp-blue-rgb: 137, 180, 250;
+  --ctp-mauve: #cba6f7;
+  --ctp-mauve-rgb: 203, 166, 247;
+  --ctp-teal: #94e2d5;
+  --ctp-teal-rgb: 148, 226, 213;
+
+  /* Local zero-network typography stack */
+  --agy-font-sans: "Segoe UI", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --agy-font-mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+}
+
+.markdown-preview-view,
+.markdown-source-view.mod-cm6 {
+  font-family: var(--agy-font-sans);
+  color: var(--ctp-text);
+  background-color: var(--ctp-base);
+}
+
+.markdown-preview-view h1,
+.markdown-preview-view h2,
+.markdown-preview-view h3 {
+  color: var(--ctp-peach);
+  letter-spacing: -0.01em;
+}
+
+.markdown-preview-view code,
+.markdown-preview-view pre code {
+  font-family: var(--agy-font-mono);
+}
+
+.markdown-preview-view pre {
+  background-color: var(--ctp-mantle);
+  border: 1px solid var(--ctp-surface1);
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+}
+
+/* 6 Pedagogical Chalk Callouts (6 Tizas) with Spanish Aliases */
+.callout {
+  border-radius: 10px;
+  border: 1px solid rgba(var(--ctp-peach-rgb), 0.35);
+  background-color: rgba(var(--ctp-surface0-rgb), 0.65);
+  padding: 0.85rem 1rem;
+  margin: 1rem 0;
+}
+
+.callout[data-callout="gancho"],
+.callout[data-callout="analogia"] {
+  --callout-color: var(--ctp-peach-rgb);
+  border-left: 4px solid var(--ctp-peach);
+  background-color: rgba(var(--ctp-peach-rgb), 0.1);
+}
+
+.callout[data-callout="pausa"],
+.callout[data-callout="predict-run"] {
+  --callout-color: var(--ctp-yellow-rgb);
+  border-left: 4px solid var(--ctp-yellow);
+  background-color: rgba(var(--ctp-yellow-rgb), 0.1);
+}
+
+.callout[data-callout="trampa"],
+.callout[data-callout="bug"] {
+  --callout-color: var(--ctp-red-rgb);
+  border-left: 4px solid var(--ctp-red);
+  background-color: rgba(var(--ctp-red-rgb), 0.1);
+}
+
+.callout[data-callout="regla"],
+.callout[data-callout="invariante"] {
+  --callout-color: var(--ctp-green-rgb);
+  border-left: 4px solid var(--ctp-green);
+  background-color: rgba(var(--ctp-green-rgb), 0.1);
+}
+
+.callout[data-callout="puente"],
+.callout[data-callout="tecnico"] {
+  --callout-color: var(--ctp-blue-rgb);
+  border-left: 4px solid var(--ctp-blue);
+  background-color: rgba(var(--ctp-blue-rgb), 0.1);
+}
+
+.callout[data-callout="resumen"],
+.callout[data-callout="flashback"] {
+  --callout-color: var(--ctp-mauve-rgb);
+  border-left: 4px solid var(--ctp-mauve);
+  background-color: rgba(var(--ctp-mauve-rgb), 0.1);
+}
+
+/* 50/50 Comparison Tables (Wrong vs Right) */
+.markdown-preview-view table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 1rem 0;
+  border: 1px solid var(--ctp-surface1);
+}
+
+.markdown-preview-view table th,
+.markdown-preview-view table td {
+  width: 50%;
+  vertical-align: top;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--ctp-surface1);
+}
+
+.markdown-preview-view table th:first-child {
+  background-color: rgba(var(--ctp-red-rgb), 0.16);
+  color: var(--ctp-red);
+}
+
+.markdown-preview-view table th:last-child {
+  background-color: rgba(var(--ctp-green-rgb), 0.16);
+  color: var(--ctp-green);
+}
+
+/* Mermaid handDrawn Chalkboard Support */
+.markdown-preview-view .mermaid,
+.markdown-preview-view svg[id^="mermaid"] {
+  background-color: var(--ctp-mantle);
+  border: 1px dashed rgba(var(--ctp-peach-rgb), 0.55);
+  border-radius: 12px;
+  padding: 0.75rem;
+  margin: 1rem auto;
+  display: block;
+  max-width: 100%;
+}
+
+@media print {
+  .markdown-preview-view {
+    background-color: #ffffff;
+    color: #11111b;
+  }
+
+  .callout,
+  .markdown-preview-view pre,
+  .markdown-preview-view table,
+  .markdown-preview-view .mermaid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    background-color: #ffffff;
+    border-color: #6c7086;
+  }
+}

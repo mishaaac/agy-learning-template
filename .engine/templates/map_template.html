@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mapa de Progresión Tiers 0–8 — {{STUDENT_NAME}} | agy learning</title>
+  <link rel="stylesheet" href="./assets/theme.css">
+  <style>
+    /* Catppuccin Mocha Peach baseline signature */
+    :root { --ctp-base: #1e1e2e; --ctp-peach: #fab387; }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="agy-shell">
+    <nav class="agy-topbar no-print" aria-label="Navegación principal">
+      <strong>Mapa Interactivo de Progresión (Tiers 0–8)</strong>
+      <div class="agy-nav">
+        <a class="agy-btn" href="./index.html">Galería</a>
+        <a class="agy-btn agy-btn-primary" href="./map.html">Mapa Tiers 0–8</a>
+        <a class="agy-btn" href="./glossary.html">Glosario Vivo</a>
+      </div>
+    </nav>
+
+    <main class="map-layout">
+      <section class="map-canvas" aria-label="Mapa SVG por Tiers">
+        {{MAP_SVG_HTML}}
+      </section>
+      <aside id="map-detail-panel" class="map-detail" aria-live="polite">
+        <h3>Selecciona un nodo del mapa</h3>
+        <p>Haz clic en cualquier tema o Boss Fight para inspeccionar su puntaje, estado y enlace directo a su Mastery Card.</p>
+      </aside>
+    </main>
+  </div>
+
+  <script src="./manifest.js"></script>
+  <script src="./assets/cards.js"></script>
+</body>
+</html>

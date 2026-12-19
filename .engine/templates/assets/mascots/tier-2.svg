@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+  <title>Tier 2 Data Modeling Crystal</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#181825" stroke="#a6e3a1" stroke-width="2"/>
+  <polygon points="32,10 52,24 44,52 20,52 12,24" fill="#313244" stroke="#a6e3a1" stroke-width="3"/><path d="M32 10 L32 52 M12 24 L52 24" stroke="#fab387" stroke-width="2.5"/>
+</svg>

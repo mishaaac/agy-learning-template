@@ -1,23 +1,23 @@
 {
   "agy-learning-session-start": {
-    "enabled": false,
+    "enabled": true,
     "SessionStart": [
       {
         "type": "command",
-        "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event SessionStart",
+        "command": "uv run --no-project python -B ../.engine/scripts/hook_guard.py --event SessionStart",
         "timeout": 15
       }
     ]
   },
   "agy-learning-pre-tool-use": {
-    "enabled": false,
+    "enabled": true,
     "PreToolUse": [
       {
         "matcher": "read_file|write_file|edit_file|run_command|call_mcp_tool|mcp_.*",
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event PreToolUse",
+            "command": "uv run --no-project python -B ../.engine/scripts/hook_guard.py --event PreToolUse",
             "timeout": 15
           }
         ]
@@ -25,14 +25,14 @@
     ]
   },
   "agy-learning-post-tool-use": {
-    "enabled": false,
+    "enabled": true,
     "PostToolUse": [
       {
         "matcher": "write_file|edit_file",
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event PostToolUse",
+            "command": "uv run --no-project python -B ../.engine/scripts/hook_guard.py --event PostToolUse",
             "timeout": 15
           }
         ]
@@ -40,21 +40,21 @@
     ]
   },
   "agy-learning-pre-invocation": {
-    "enabled": false,
+    "enabled": true,
     "PreInvocation": [
       {
         "type": "command",
-        "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event PreInvocation",
+        "command": "uv run --no-project python -B ../.engine/scripts/hook_guard.py --event PreInvocation",
         "timeout": 15
       }
     ]
   },
   "agy-learning-stop": {
-    "enabled": false,
+    "enabled": true,
     "Stop": [
       {
         "type": "command",
-        "command": "uv run --no-project python ../.engine/scripts/hook_guard.py --event Stop",
+        "command": "uv run --no-project python -B ../.engine/scripts/hook_guard.py --event Stop",
         "timeout": 15
       }
     ]

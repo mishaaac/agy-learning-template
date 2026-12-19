@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{CARD_TITLE}} — Mastery Card | agy learning</title>
+  <link rel="stylesheet" href="../assets/theme.css">
+  <style>
+    /* Catppuccin Mocha Peach baseline signature */
+    :root { --ctp-base: #1e1e2e; --ctp-peach: #fab387; }
+    @media print { .no-print, .extended-history { display: none !important; } .bento-card { break-inside: avoid; } }
+  </style>
+</head>
+<body data-card-kind="{{CARD_KIND}}" data-rarity="{{KPI_RARITY}}">
+  <div class="agy-shell">
+    <nav class="agy-topbar no-print" aria-label="Navegación de tarjetas">
+      <div class="agy-nav">
+        <a class="agy-btn" href="../index.html">Galería</a>
+        <a class="agy-btn" href="../map.html">Mapa Tiers 0–8</a>
+        <a class="agy-btn" href="../glossary.html">Glosario Vivo</a>
+      </div>
+      <button type="button" class="agy-btn agy-btn-primary" data-agy-print>
+        <img class="bento-icon" src="../assets/icons/print.svg" alt="">
+        Chuleta PDF
+      </button>
+    </nav>
+
+    <header class="card-hero">
+      <div class="card-hero-brand">
+        <img class="card-mascot" src="{{MASCOT_SRC}}" alt="Mascota Tier {{KPI_TIER}}">
+        <div>
+          <h1 class="card-title">{{CARD_TITLE}}</h1>
+          <p class="card-subtitle">{{CARD_SUBTITLE}}</p>
+        </div>
+      </div>
+      <div>
+        <span class="badge badge-ok">{{CARD_STATUS_LABEL}}</span>
+        <span class="badge badge-dlc">{{LANGUAGE_LABEL}}</span>
+      </div>
+    </header>
+
+    <section class="kpi-strip" aria-label="Indicadores de dominio">
+      <div class="kpi-pill">
+        <span class="kpi-label">Dominio</span>
+        <span class="kpi-value">{{KPI_SCORE}}</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-label">Tier</span>
+        <span class="kpi-value">{{KPI_TIER}}</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-label">Rareza</span>
+        <span class="kpi-value">{{KPI_RARITY}}</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-label">Versión</span>
+        <span class="kpi-value">{{KPI_VERSION}}</span>
+      </div>
+    </section>
+
+    <main class="bento-grid">
+      <article class="bento-card" data-bento="1">
+        <h2><img class="bento-icon" src="../assets/icons/shield.svg" alt="">1. Modelo Mental y Regla de Oro</h2>
+        {{MENTAL_MODEL_HTML}}
+      </article>
+
+      <article class="bento-card" data-bento="2">
+        <h2><img class="bento-icon" src="../assets/icons/flame.svg" alt="">2. Esquema Visual</h2>
+        {{DIAGRAM_SVG_HTML}}
+      </article>
+
+      <article class="bento-card" data-bento="3">
+        <h2><img class="bento-icon" src="../assets/icons/code.svg" alt="">3. Patrón de Código y Mini-Glosario</h2>
+        {{CODE_SNIPPET_HTML}}
+        <div class="mini-glossary">{{MINI_GLOSSARY_HTML}}</div>
+      </article>
+
+      <article class="bento-card" data-bento="4">
+        <h2><img class="bento-icon" src="../assets/icons/book.svg" alt="">4. Quick Flashback</h2>
+        <details class="quick-flashback" open>
+          <summary>Repaso ultrarrápido en 30 segundos</summary>
+          {{QUICK_FLASHBACK_HTML}}
+        </details>
+      </article>
+
+      <article class="bento-card" data-bento="5">
+        <h2><img class="bento-icon" src="../assets/icons/trophy.svg" alt="">5. Registro de Prácticas y DLC</h2>
+        {{PRACTICE_LOG_HTML}}
+      </article>
+
+      <article class="bento-card" data-bento="6">
+        <h2><img class="bento-icon" src="../assets/icons/bug.svg" alt="">6. Trampas Clásicas y Bestiario</h2>
+        {{BESTIARY_HTML}}
+      </article>
+    </main>
+
+    <details class="extended-history">
+      <summary>Historial Extendido (prácticas adicionales y bugs archivados — oculto en impresión A4)</summary>
+      {{EXTENDED_HISTORY_HTML}}
+    </details>
+  </div>
+
+  <script src="../assets/cards.js"></script>
+</body>
+</html>
