@@ -977,9 +977,12 @@ def upsert_curriculum(
                     )
                     counts["books"] += 1
 
+            chapter_id_aliases: dict[str, str] = {}
+            remapped_concept_chapters: dict[str, str] = {}
+
             if chapters is not None:
                 for idx, item in enumerate(chapters):
-                    chapter_id = _require_non_empty_str(
+                    raw_chapter_id = _require_non_empty_str(
                         item.get("id"), f"chapters[{idx}].id"
                     )
                     book_id = _require_non_empty_str(
@@ -988,12 +991,28 @@ def upsert_curriculum(
                     relative_path = _require_non_empty_str(
                         item.get("relative_path"), f"chapters[{idx}].relative_path"
                     )
+                    existing_chapter = conn.execute(
+                        "SELECT id FROM chapters WHERE book_id = ? AND relative_path = ?",
+                        (book_id, relative_path),
+                    ).fetchone()
+                    chapter_id = (
+                        str(existing_chapter["id"])
+                        if existing_chapter is not None
+                        else raw_chapter_id
+                    )
+                    if chapter_id != raw_chapter_id:
+                        chapter_id_aliases[raw_chapter_id] = chapter_id
+
                     stem = (
                         _require_non_empty_str(item.get("stem"), f"chapters[{idx}].stem")
                         if "stem" in item and item["stem"] is not None
                         else Path(relative_path).stem
                     )
                     sha256 = _optional_str(item.get("sha256"), f"chapters[{idx}].sha256")
+                    has_needs_llm_review = (
+                        "needs_llm_review" in item
+                        and item["needs_llm_review"] is not None
+                    )
                     needs_llm_review = (
                         1
                         if parse_bool(
@@ -1004,6 +1023,9 @@ def upsert_curriculum(
                     )
                     formatted_at = _optional_str(
                         item.get("formatted_at"), f"chapters[{idx}].formatted_at"
+                    )
+                    has_metadata_json = (
+                        "metadata_json" in item and item["metadata_json"] is not None
                     )
                     metadata_json = normalize_json_text(
                         item.get("metadata_json"),
@@ -1019,11 +1041,17 @@ def upsert_curriculum(
                         ON CONFLICT(id) DO UPDATE SET
                             book_id = excluded.book_id,
                             relative_path = excluded.relative_path,
-                            stem = excluded.stem,
-                            sha256 = excluded.sha256,
-                            needs_llm_review = excluded.needs_llm_review,
-                            formatted_at = excluded.formatted_at,
-                            metadata_json = excluded.metadata_json
+                            stem = COALESCE(excluded.stem, chapters.stem),
+                            sha256 = COALESCE(excluded.sha256, chapters.sha256),
+                            needs_llm_review = CASE
+                                WHEN ? = 1 THEN excluded.needs_llm_review
+                                ELSE chapters.needs_llm_review
+                            END,
+                            formatted_at = COALESCE(excluded.formatted_at, chapters.formatted_at),
+                            metadata_json = CASE
+                                WHEN ? = 1 THEN excluded.metadata_json
+                                ELSE chapters.metadata_json
+                            END
                         """,
                         (
                             chapter_id,
@@ -1034,6 +1062,8 @@ def upsert_curriculum(
                             needs_llm_review,
                             formatted_at,
                             metadata_json,
+                            1 if has_needs_llm_review else 0,
+                            1 if has_metadata_json else 0,
                         ),
                     )
                     counts["chapters"] += 1
@@ -1063,11 +1093,67 @@ def upsert_curriculum(
                     source_book_id = _optional_str(
                         item.get("source_book_id"), f"concepts[{idx}].source_book_id"
                     )
-                    source_refs_json = normalize_json_text(
-                        item.get("source_refs_json"),
-                        default="[]",
-                        field_name=f"concepts[{idx}].source_refs_json",
+                    raw_concept_chapter_id = _optional_str(
+                        item.get("chapter_id"), f"concepts[{idx}].chapter_id"
                     )
+                    resolved_concept_chapter_id = (
+                        chapter_id_aliases.get(
+                            raw_concept_chapter_id, raw_concept_chapter_id
+                        )
+                        if raw_concept_chapter_id is not None
+                        else None
+                    )
+                    if (
+                        raw_concept_chapter_id is not None
+                        and resolved_concept_chapter_id is not None
+                        and resolved_concept_chapter_id != raw_concept_chapter_id
+                    ):
+                        remapped_concept_chapters[concept_id] = (
+                            resolved_concept_chapter_id
+                        )
+
+                    raw_source_refs = item.get("source_refs_json")
+                    if raw_source_refs is None:
+                        parsed_refs: Any = []
+                    elif isinstance(raw_source_refs, str):
+                        parsed_refs = json.loads(
+                            normalize_json_text(
+                                raw_source_refs,
+                                default="[]",
+                                field_name=f"concepts[{idx}].source_refs_json",
+                            )
+                        )
+                    elif isinstance(raw_source_refs, list):
+                        parsed_refs = list(raw_source_refs)
+                    else:
+                        parsed_refs = raw_source_refs
+
+                    if isinstance(parsed_refs, list):
+                        remapped_refs: list[Any] = []
+                        for ref in parsed_refs:
+                            mapped_ref = (
+                                chapter_id_aliases[ref]
+                                if isinstance(ref, str) and ref in chapter_id_aliases
+                                else ref
+                            )
+                            if mapped_ref not in remapped_refs:
+                                remapped_refs.append(mapped_ref)
+                        if (
+                            resolved_concept_chapter_id is not None
+                            and resolved_concept_chapter_id not in remapped_refs
+                        ):
+                            remapped_refs.append(resolved_concept_chapter_id)
+                        source_refs_json = normalize_json_text(
+                            remapped_refs,
+                            default="[]",
+                            field_name=f"concepts[{idx}].source_refs_json",
+                        )
+                    else:
+                        source_refs_json = normalize_json_text(
+                            parsed_refs,
+                            default="[]",
+                            field_name=f"concepts[{idx}].source_refs_json",
+                        )
                     context7_notes = _optional_str(
                         item.get("context7_notes"), f"concepts[{idx}].context7_notes"
                     )
@@ -1138,8 +1224,13 @@ def upsert_curriculum(
                     source_book_id = _optional_str(
                         item.get("source_book_id"), f"subconcepts[{idx}].source_book_id"
                     )
-                    source_ref = _optional_str(
+                    raw_source_ref = _optional_str(
                         item.get("source_ref"), f"subconcepts[{idx}].source_ref"
+                    )
+                    source_ref = (
+                        chapter_id_aliases.get(raw_source_ref, raw_source_ref)
+                        if raw_source_ref is not None
+                        else None
                     )
                     sort_order = _require_int(
                         item.get("sort_order", 0),
@@ -1531,6 +1622,8 @@ def upsert_curriculum(
         "replace_syllabus": replace_syllabus,
         "counts": counts,
         "removed": removed,
+        "chapter_id_aliases": chapter_id_aliases,
+        "remapped_concept_chapters": remapped_concept_chapters,
     }
 
 
@@ -3231,17 +3324,18 @@ def upsert_boss_fight(
     }
 
 
-def record_study_activity(
+def _plan_study_activity(
     conn: sqlite3.Connection,
     *,
     activity_date: str | None = None,
     now: datetime | str | None = None,
     dry_run: bool = False,
-) -> dict[str, Any]:
-    """Idempotently record study activity and update `last_study_date` + `streak_days` (ADR-028).
+) -> tuple[dict[str, Any], str | None, str | None, str | None]:
+    """Compute idempotent study activity state transition (ADR-028 / ADR-062).
 
-    Never mutates state when `pause_state.is_paused = 1`, when `today < prev_date`,
-    or when the same calendar date was already recorded.
+    Uses `rpg_profile.last_study_date` as the authoritative source for previously
+    counted study days, falling back to `meta.last_study_date` only when
+    `rpg_profile.last_study_date` is absent or blank.
     """
     now_dt, now_iso = resolve_now(now)
     today_date = (
@@ -3264,9 +3358,13 @@ def record_study_activity(
         profile_row["rpg_profile_json"], field_name="rpg_profile_json"
     )
 
-    raw_prev_meta = meta_row["last_study_date"]
     raw_prev_rpg = rpg.get("last_study_date")
-    prev_source = raw_prev_meta if raw_prev_meta else raw_prev_rpg
+    raw_prev_meta = meta_row["last_study_date"]
+    if isinstance(raw_prev_rpg, str) and raw_prev_rpg.strip():
+        prev_source: Any = raw_prev_rpg
+    else:
+        prev_source = raw_prev_meta
+
     prev_date: date | None = None
     prev_date_str: str | None = None
     if isinstance(prev_source, str) and prev_source.strip():
@@ -3278,67 +3376,83 @@ def record_study_activity(
     prev_total = max(0, int(rpg.get("total_study_days") or (1 if prev_date_str else 0)))
 
     if is_paused:
-        return {
-            "ok": True,
-            "command": "record-study-activity",
-            "dry_run": dry_run,
-            "committed": False,
-            "mutated": False,
-            "skipped_reason": "paused",
-            "is_paused": True,
-            "date": today_str,
-            "previous_last_study_date": prev_date_str,
-            "last_study_date": prev_date_str,
-            "previous_streak_days": prev_streak,
-            "streak_days": prev_streak,
-            "best_streak_days": prev_best,
-            "total_study_days": prev_total,
-            "updated_at": str(meta_row["updated_at"]),
-        }
+        return (
+            {
+                "ok": True,
+                "command": "record-study-activity",
+                "dry_run": dry_run,
+                "committed": False,
+                "mutated": False,
+                "skipped_reason": "paused",
+                "is_paused": True,
+                "date": today_str,
+                "previous_last_study_date": prev_date_str,
+                "last_study_date": prev_date_str,
+                "previous_streak_days": prev_streak,
+                "streak_days": prev_streak,
+                "best_streak_days": prev_best,
+                "total_study_days": prev_total,
+                "updated_at": str(meta_row["updated_at"]),
+            },
+            None,
+            None,
+            None,
+        )
 
     if prev_date is not None and today_date < prev_date:
-        return {
-            "ok": True,
-            "command": "record-study-activity",
-            "dry_run": dry_run,
-            "committed": False,
-            "mutated": False,
-            "skipped_reason": "date_before_last_study_date",
-            "is_paused": False,
-            "date": today_str,
-            "previous_last_study_date": prev_date_str,
-            "last_study_date": prev_date_str,
-            "previous_streak_days": prev_streak,
-            "streak_days": prev_streak,
-            "best_streak_days": prev_best,
-            "total_study_days": prev_total,
-            "updated_at": str(meta_row["updated_at"]),
-        }
+        return (
+            {
+                "ok": True,
+                "command": "record-study-activity",
+                "dry_run": dry_run,
+                "committed": False,
+                "mutated": False,
+                "skipped_reason": "date_before_last_study_date",
+                "is_paused": False,
+                "date": today_str,
+                "previous_last_study_date": prev_date_str,
+                "last_study_date": prev_date_str,
+                "previous_streak_days": prev_streak,
+                "streak_days": prev_streak,
+                "best_streak_days": prev_best,
+                "total_study_days": prev_total,
+                "updated_at": str(meta_row["updated_at"]),
+            },
+            None,
+            None,
+            None,
+        )
 
     if prev_date is not None and today_date == prev_date:
         meta_synced = str(raw_prev_meta or "")[:10] == today_str
         rpg_synced = (
             str(raw_prev_rpg or "")[:10] == today_str
             and int(rpg.get("streak_days") or 0) >= 1
+            and int(rpg.get("total_study_days") or 0) >= 1
         )
         if meta_synced and rpg_synced:
-            return {
-                "ok": True,
-                "command": "record-study-activity",
-                "dry_run": dry_run,
-                "committed": False,
-                "mutated": False,
-                "skipped_reason": "already_recorded_today",
-                "is_paused": False,
-                "date": today_str,
-                "previous_last_study_date": prev_date_str,
-                "last_study_date": today_str,
-                "previous_streak_days": prev_streak,
-                "streak_days": prev_streak,
-                "best_streak_days": prev_best,
-                "total_study_days": prev_total,
-                "updated_at": str(meta_row["updated_at"]),
-            }
+            return (
+                {
+                    "ok": True,
+                    "command": "record-study-activity",
+                    "dry_run": dry_run,
+                    "committed": False,
+                    "mutated": False,
+                    "skipped_reason": "already_recorded_today",
+                    "is_paused": False,
+                    "date": today_str,
+                    "previous_last_study_date": prev_date_str,
+                    "last_study_date": today_str,
+                    "previous_streak_days": prev_streak,
+                    "streak_days": prev_streak,
+                    "best_streak_days": prev_best,
+                    "total_study_days": prev_total,
+                    "updated_at": str(meta_row["updated_at"]),
+                },
+                None,
+                None,
+                None,
+            )
         # First-time sync for today when meta.last_study_date was set earlier without rpg streak.
         new_streak = max(1, prev_streak)
         new_best = max(prev_best, new_streak)
@@ -3364,35 +3478,91 @@ def record_study_activity(
         rpg, default="{}", field_name="rpg_profile_json"
     )
 
-    if not dry_run:
-        with transaction(conn):
-            conn.execute(
-                "UPDATE meta SET last_study_date = ?, updated_at = ? WHERE id = 1",
-                (today_str, now_iso),
-            )
-            conn.execute(
-                "UPDATE profile SET rpg_profile_json = ?, updated_at = ? WHERE id = 1",
-                (serialized_rpg, now_iso),
-            )
-            _check_foreign_keys(conn)
+    return (
+        {
+            "ok": True,
+            "command": "record-study-activity",
+            "dry_run": dry_run,
+            "committed": not dry_run,
+            "mutated": True,
+            "skipped_reason": None,
+            "is_paused": False,
+            "date": today_str,
+            "previous_last_study_date": prev_date_str,
+            "last_study_date": today_str,
+            "previous_streak_days": prev_streak,
+            "streak_days": new_streak,
+            "best_streak_days": new_best,
+            "total_study_days": new_total,
+            "updated_at": now_iso,
+        },
+        today_str,
+        now_iso,
+        serialized_rpg,
+    )
 
-    return {
-        "ok": True,
-        "command": "record-study-activity",
-        "dry_run": dry_run,
-        "committed": not dry_run,
-        "mutated": True,
-        "skipped_reason": None,
-        "is_paused": False,
-        "date": today_str,
-        "previous_last_study_date": prev_date_str,
-        "last_study_date": today_str,
-        "previous_streak_days": prev_streak,
-        "streak_days": new_streak,
-        "best_streak_days": new_best,
-        "total_study_days": new_total,
-        "updated_at": now_iso,
-    }
+
+def sync_study_activity_in_conn(
+    conn: sqlite3.Connection,
+    now_iso: datetime | str | None = None,
+    *,
+    activity_date: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Synchronize `meta.last_study_date` and `profile.rpg_profile_json` within caller's transaction.
+
+    Shared idempotent helper (ADR-028 / ADR-062) reused by `record_study_activity`,
+    `progression_engine.check_gate`, and `fsrs_engine._persist_review_in_tx`.
+    """
+    result, today_str, resolved_now_iso, serialized_rpg = _plan_study_activity(
+        conn,
+        activity_date=activity_date,
+        now=now_iso,
+        dry_run=dry_run,
+    )
+    if result["mutated"] and not dry_run:
+        assert today_str is not None and resolved_now_iso is not None and serialized_rpg is not None
+        conn.execute(
+            "UPDATE meta SET last_study_date = ?, updated_at = ? WHERE id = 1",
+            (today_str, resolved_now_iso),
+        )
+        conn.execute(
+            "UPDATE profile SET rpg_profile_json = ?, updated_at = ? WHERE id = 1",
+            (serialized_rpg, resolved_now_iso),
+        )
+    return result
+
+
+def record_study_activity(
+    conn: sqlite3.Connection,
+    *,
+    activity_date: str | None = None,
+    now: datetime | str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Idempotently record study activity and update `last_study_date` + `streak_days` (ADR-028).
+
+    Never mutates state when `pause_state.is_paused = 1`, when `today < prev_date`,
+    or when the same calendar date was already recorded.
+    """
+    plan, _, _, _ = _plan_study_activity(
+        conn,
+        activity_date=activity_date,
+        now=now,
+        dry_run=dry_run,
+    )
+    if dry_run or not plan["mutated"]:
+        return plan
+
+    with transaction(conn):
+        result = sync_study_activity_in_conn(
+            conn,
+            now,
+            activity_date=activity_date,
+            dry_run=False,
+        )
+        _check_foreign_keys(conn)
+    return result
 
 
 def _ensure_db_exists(db_path: Path) -> None:
@@ -3901,7 +4071,18 @@ def _run_subcommand(args: argparse.Namespace) -> int:
 
         if args.output is not None:
             written = atomic_write_text(args.output, rendered)
-            sys.stdout.write(f"Exported {args.format} snapshot to {written}\n")
+            if args.json:
+                _emit_json(
+                    {
+                        "ok": True,
+                        "command": "export-snapshot",
+                        "format": args.format,
+                        "output": str(written),
+                        "bytes": len(rendered.encode("utf-8")),
+                    }
+                )
+            else:
+                sys.stdout.write(f"Exported {args.format} snapshot to {written}\n")
         else:
             sys.stdout.write(rendered)
         return 0

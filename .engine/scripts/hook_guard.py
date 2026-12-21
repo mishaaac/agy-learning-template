@@ -113,8 +113,13 @@ _ANTI_SPOILER_RE = re.compile(
     r"(?im)^#{1,3}\s*(?:solution|soluci[oó]n\s+completa|answer\s+key|clave\s+de\s+soluci[oó]n)\b"
 )
 
+_SAFE_PYTHON_ARG = (
+    r"""(?:"[^"`$;&|><()\r\n]+"|'[^'`$;&|><()\r\n]+'|[^\s"'`$;&|><()\r\n]+)"""
+)
+_UV_SAFE_OPT = rf"""(?:--offline|--python(?:\s+|=){_SAFE_PYTHON_ARG})"""
+
 _ENGINE_SCRIPT_CMD_RE = re.compile(
-    r"""^(?:uv\s+run\s+--no-project\s+python(?:3)?|python(?:3)?|py)\s+(?:-[A-Za-z]+\s+)*["']?(?:[^"'\s]*[/\\])?\.engine[/\\]scripts[/\\][A-Za-z0-9_]+\.py["']?(?:\s+.*)?$""",
+    rf"""^(?:uv\s+run\s+--no-project\s+(?:{_UV_SAFE_OPT}\s+)*python(?:3)?|python(?:3)?|py)\s+(?:-[A-Za-z]+\s+)*["']?(?:[^"'\s`$;&|><()]*[/\\])?\.engine[/\\]scripts[/\\][A-Za-z0-9_-]+\.py["']?(?:\s+[^`$;&|><\r\n]*)?$""",
     re.IGNORECASE,
 )
 _CTX7_CMD_RE = re.compile(
@@ -122,9 +127,14 @@ _CTX7_CMD_RE = re.compile(
     re.IGNORECASE,
 )
 _INLINE_PYTHON_RE = re.compile(
-    r"""^(?:uv\s+run(?:\s+--no-project)?\s+)?(?:python(?:3)?|py)\b.*\s-[A-Za-z]*c\s+""",
+    rf"""^(?:uv\s+run(?:\s+--no-project)?(?:\s+{_UV_SAFE_OPT})*\s+)?(?:python(?:3)?|py)\b.*\s-[A-Za-z]*c\s+""",
     re.IGNORECASE,
 )
+_PYTHON_CMD_RE = re.compile(
+    rf"""^(?:uv\s+run(?:\s+--no-project)?(?:\s+{_UV_SAFE_OPT})*\s+)?(?:python(?:3)?|py)\b""",
+    re.IGNORECASE,
+)
+_UNSAFE_SHELL_META_RE = re.compile(r"""(?:`|\$\(|[;&|<>])""")
 _STATE_DB_TARGET_RE = re.compile(
     r"""(?:\.engine[/\\]state(?:[/\\]|$)|engine\.db(?:-wal|-shm)?\b)""",
     re.IGNORECASE,
@@ -1007,6 +1017,34 @@ def _check_run_command(
                     f"Mutation of .engine/hidden_tests/ via shell is restricted to practice-architect (role={role!r})."
                 )
 
+        # 3b. Guard uv --python against injected shell metacharacters and truncated uv run (ADR-056 / ADR-062)
+        if head in ("uv", "uv.exe"):
+            for idx_tok, tok in enumerate(tokens):
+                tok_low = tok.lower()
+                py_val: str | None = None
+                if tok_low == "--python" and idx_tok + 1 < len(tokens):
+                    py_val = tokens[idx_tok + 1]
+                elif tok_low.startswith("--python="):
+                    py_val = tok.split("=", 1)[1]
+                if py_val is not None and _UNSAFE_SHELL_META_RE.search(py_val):
+                    return _deny(
+                        f"Unsafe shell metacharacters in uv --python argument: '{py_val}'."
+                    )
+            if len(lower_tokens) >= 2 and lower_tokens[1] == "run":
+                pos = 2
+                while pos < len(lower_tokens):
+                    flag = lower_tokens[pos]
+                    if flag in ("--python", "-p", "--with", "--directory", "--project"):
+                        pos += 2
+                    elif flag.startswith("-"):
+                        pos += 1
+                    else:
+                        break
+                if pos >= len(lower_tokens):
+                    return _deny(
+                        f"Truncated or shell-injected 'uv run' command (missing executable): '{seg}'."
+                    )
+
         # 4. Explicit allow-list for ctx7 and engine CLI scripts (without DB redirection)
         if _CTX7_CMD_RE.match(seg) and not _REDIRECTION_TO_STATE_RE.search(seg):
             continue
@@ -1040,6 +1078,10 @@ def _check_run_command(
                     return _deny(
                         "Inline python -c mutating .engine/state/engine.db is forbidden; use .engine/scripts/*.py."
                     )
+            elif _PYTHON_CMD_RE.match(seg):
+                return _deny(
+                    "Direct Python execution targeting .engine/state/engine.db outside .engine/scripts/*.py is forbidden."
+                )
 
     return _allow()
 

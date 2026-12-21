@@ -903,10 +903,11 @@ def check_gate(
                         (topic_id, new_status, result["score_percent"], prov_at, now_iso),
                     )
                     unlocked = _unlock_ready_dependents(conn, now_iso)
-                    conn.execute(
-                        "UPDATE meta SET last_study_date = ?, updated_at = ? WHERE id = 1",
-                        (now_iso[:10], now_iso),
-                    )
+                    activity_res = db.sync_study_activity_in_conn(conn, now_iso)
+                    if not activity_res["mutated"]:
+                        conn.execute(
+                            "UPDATE meta SET updated_at = ? WHERE id = 1", (now_iso,)
+                        )
                     result["provisional_at"] = prov_at
 
                 elif mode == "consolidate":
@@ -936,10 +937,11 @@ def check_gate(
                         (topic_id, result["score_percent"], cons_at, now_iso),
                     )
                     unlocked = _unlock_ready_dependents(conn, now_iso)
-                    conn.execute(
-                        "UPDATE meta SET last_study_date = ?, updated_at = ? WHERE id = 1",
-                        (now_iso[:10], now_iso),
-                    )
+                    activity_res = db.sync_study_activity_in_conn(conn, now_iso)
+                    if not activity_res["mutated"]:
+                        conn.execute(
+                            "UPDATE meta SET updated_at = ? WHERE id = 1", (now_iso,)
+                        )
                     result["consolidated_at"] = cons_at
 
                 elif mode == "boss":
@@ -977,10 +979,11 @@ def check_gate(
                         """,
                         (now_iso, now_iso, expansion_id),
                     )
-                    conn.execute(
-                        "UPDATE meta SET last_study_date = ?, updated_at = ? WHERE id = 1",
-                        (now_iso[:10], now_iso),
-                    )
+                    activity_res = db.sync_study_activity_in_conn(conn, now_iso)
+                    if not activity_res["mutated"]:
+                        conn.execute(
+                            "UPDATE meta SET updated_at = ? WHERE id = 1", (now_iso,)
+                        )
                     result["completed_at"] = now_iso
 
             result["unlocked"] = unlocked

@@ -519,10 +519,12 @@ def _upsert_fsrs_card_and_history(
             now_iso,
         ),
     )
-    conn.execute(
-        "UPDATE meta SET last_study_date = ?, updated_at = ? WHERE id = 1",
-        (now_iso[:10], now_iso),
-    )
+    activity_res = db.sync_study_activity_in_conn(conn, now_iso)
+    if not activity_res["mutated"]:
+        conn.execute(
+            "UPDATE meta SET updated_at = ? WHERE id = 1",
+            (now_iso,),
+        )
     return int(cur.lastrowid)
 
 

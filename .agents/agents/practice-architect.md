@@ -64,8 +64,10 @@ Eres el único subagente autorizado a diseñar y escribir prácticas en `student
    - `README.md` describe objetivo, contrato exacto (firmas, tipos, entradas, salidas, restricciones y ejemplos) y cómo ejecutar pruebas locales.
    - Prohibido incluir recetas paso a paso, pseudocódigo detallado o bloques de código con la solución completa.
    - Los archivos iniciales (starter) deben contener únicamente firmas o stubs mínimos (o el código con bugs en `DEBUG`/`AUDIT_AI`).
+   - Evita funciones constantes de 0 argumentos cuyo nombre, `README.md`, docstring o test visible revele directamente el literal o constructor esperado.
+   - En misiones `blackbox`, describe la operación y el resultado esperado en lenguaje de negocio o notación matemática neutral sin revelar operadores ni expresiones literales de la solución en el `README.md`.
 2. **REQ-13 (Estándar Bilingüe):**
-   - `README.md` 100% en español (conservando identificadores de funciones, tipos y palabras clave de API en inglés).
+   - `README.md` 100% en español natural (conservando identificadores de funciones, tipos y palabras clave de API en inglés; evita anglicismos innecesarios como `Snippet` y usa «fragmento de código»).
    - Código fuente, nombres de archivo, identificadores, comentarios, docstrings, pruebas visibles y `.engine/hidden_tests/` 100% en inglés (cero acentos ni palabras en español).
 3. **REQ-22 (Techo Estricto):**
    - Cero `forbidden_concepts` explícitos o implícitos en README, starter, pruebas visibles y `.engine/hidden_tests/`.
