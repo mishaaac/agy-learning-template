@@ -37,6 +37,67 @@ import progression_engine  # noqa: E402
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 
+VALID_QA_MODES: tuple[str, ...] = ("solution", "starter")
+_STRUCTURAL_ERROR_TYPES: frozenset[str] = frozenset(
+    {
+        "SyntaxError",
+        "IndentationError",
+        "TabError",
+        "ImportError",
+        "ModuleNotFoundError",
+        "NameError",
+    }
+)
+_EXPECTED_STUB_ERROR_RE = re.compile(
+    r"""(?i)\bNotImplementedError\b|\bAssertionError\b|panic\(\s*["']todo["']\s*\)|todo!\(\)|unimplemented!\(\)|\bTODO\b"""
+)
+_STARTER_NOT_IMPL_LINE_RE = re.compile(
+    r"(?m)^\s*raise\s+NotImplementedError\b[^\n]*$"
+)
+_UNITTEST_RAN_RE = re.compile(r"(?m)^Ran\s+(\d+)\s+tests?\s+in\b")
+_STARTER_JSON_MARKER = "__AGY_STARTER_JSON__"
+_STARTER_UNITTEST_RUNNER = (
+    "import io, json, re, sys, unittest\n"
+    "sandbox = sys.argv[1]\n"
+    "sys.path.insert(0, sandbox)\n"
+    "loader = unittest.TestLoader()\n"
+    "suite = loader.discover(start_dir=sandbox, pattern='*test*.py')\n"
+    "buf = io.StringIO()\n"
+    "runner = unittest.TextTestRunner(stream=buf, verbosity=2)\n"
+    "res = runner.run(suite)\n"
+    "def _extract(tb):\n"
+    "    lines = [ln.strip() for ln in tb.strip().splitlines() if ln.strip()]\n"
+    "    last = lines[-1] if lines else ''\n"
+    "    m = re.match(r'^([A-Za-z_][A-Za-z0-9_.]*)(?::\\s*(.*))?$', last)\n"
+    "    if m:\n"
+    "        return m.group(1).split('.')[-1], (m.group(2) or '')\n"
+    "    return 'UnknownError', last\n"
+    "failures = []\n"
+    "for t, tb in res.failures:\n"
+    "    et, em = _extract(tb)\n"
+    "    failures.append({'test': str(t), 'exc_type': et, 'message': em[:240]})\n"
+    "errors = []\n"
+    "for t, tb in res.errors:\n"
+    "    et, em = _extract(tb)\n"
+    "    t_str = str(t)\n"
+    "    errors.append({\n"
+    "        'test': t_str,\n"
+    "        'exc_type': et,\n"
+    "        'message': em[:240],\n"
+    "        'is_loader_error': ('_FailedTest' in t_str or 'ModuleImportFailure' in t_str),\n"
+    "    })\n"
+    "payload = {\n"
+    "    'tests_run': res.testsRun,\n"
+    "    'was_successful': res.wasSuccessful(),\n"
+    "    'failures': failures,\n"
+    "    'errors': errors,\n"
+    "    'skipped': len(res.skipped),\n"
+    "    'output_tail': buf.getvalue()[-1500:],\n"
+    "}\n"
+    "print('__AGY_STARTER_JSON__' + json.dumps(payload, ensure_ascii=False))\n"
+    "sys.exit(0 if res.wasSuccessful() else 1)\n"
+)
+
 CODE_EXTENSIONS: frozenset[str] = frozenset(
     {".py", ".rs", ".go", ".js", ".ts", ".java", ".c", ".cpp", ".h", ".hpp", ".cs", ".rb"}
 )
@@ -329,6 +390,8 @@ def _check_code_req22_forbidden(
     file_path: Path,
     text: str,
     forbidden_terms: list[dict[str, str]],
+    *,
+    allow_not_implemented_stub: bool = False,
 ) -> list[dict[str, str]]:
     """Scan code/test file against active REQ-22 `forbidden_concepts` catalog."""
     issues: list[dict[str, str]] = []
@@ -342,7 +405,10 @@ def _check_code_req22_forbidden(
                 rule_key = f"{term['id']}:{keywords[0]}"
                 if rule_key in matched_rules:
                     continue
-                hit = pattern.search(text)
+                scan_text = text
+                if allow_not_implemented_stub and keywords[0] == "exception":
+                    scan_text = _STARTER_NOT_IMPL_LINE_RE.sub("", text)
+                hit = pattern.search(scan_text)
                 if hit:
                     matched_rules.add(rule_key)
                     issues.append(
@@ -400,20 +466,45 @@ def _discover_hidden_test_files(
     return found
 
 
+def _classify_starter_error(error_entry: dict[str, Any]) -> bool:
+    """Return True if an error entry is a structural/unexpected error in starter mode."""
+    if error_entry.get("is_loader_error"):
+        return True
+    exc_type = str(error_entry.get("exc_type") or "")
+    message = str(error_entry.get("message") or "")
+    if exc_type in _STRUCTURAL_ERROR_TYPES:
+        return True
+    if exc_type == "AttributeError" and "module " in message and "has no attribute" in message:
+        return True
+    if exc_type == "NotImplementedError":
+        return False
+    if _EXPECTED_STUB_ERROR_RE.search(f"{exc_type}: {message}"):
+        return False
+    if exc_type == "TypeError" and "NoneType" in message:
+        return False
+    return True
+
+
 def _run_sandbox_execution(
     mission_dir: Path,
     hidden_files: list[Path],
     linter_cmd: str | None,
+    *,
+    mode: str = "solution",
 ) -> dict[str, Any]:
     """Execute visible + hidden tests and syntax/linter checks inside `tempfile.mkdtemp`."""
     sandbox_str = tempfile.mkdtemp(prefix="agy-qa-")
     sandbox = Path(sandbox_str)
     renamed_collisions: list[dict[str, str]] = []
     syntax_errors: list[str] = []
+    unexpected_errors: list[str] = []
     test_ran = False
     test_returncode: int | None = None
     test_output = ""
     linter_status = "skipped"
+    tests_discovered = 0
+    tests_fail_as_expected: bool | None = None if mode == "solution" else False
+    timed_out = False
 
     try:
         visible_files: list[Path] = []
@@ -454,72 +545,159 @@ def _run_sandbox_execution(
                     doraise=True,
                 )
             except (SyntaxError, py_compile.PyCompileError, OSError) as exc:
-                syntax_errors.append(f"{py_file.name}: {exc}")
+                err_msg = f"{py_file.name}: {exc}"
+                syntax_errors.append(err_msg)
+                unexpected_errors.append(f"Compile/Syntax error: {err_msg}")
 
         # Optional external linter if explicitly configured and present in PATH
         if linter_cmd:
             linter_bin = shutil.which(linter_cmd.split()[0])
             if linter_bin:
-                l_proc = subprocess.run(
-                    [linter_bin, *linter_cmd.split()[1:], str(sandbox)],
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=20,
-                    check=False,
-                )
-                linter_status = "pass" if l_proc.returncode == 0 else "fail"
+                try:
+                    l_proc = subprocess.run(
+                        [linter_bin, *linter_cmd.split()[1:], str(sandbox)],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=20,
+                        check=False,
+                    )
+                    linter_status = "pass" if l_proc.returncode == 0 else "fail"
+                except subprocess.TimeoutExpired:
+                    linter_status = "fail"
+                    unexpected_errors.append("External linter timed out in sandbox.")
             else:
                 linter_status = "unavailable"
         else:
             linter_status = "pass" if not syntax_errors else "fail"
 
+        if mode == "starter" and linter_status == "fail" and not syntax_errors:
+            unexpected_errors.append("Configured linter reported fatal error(s) in starter.")
+
         # Execute Python unittest suite if test files exist and syntax is valid
         py_test_files = [p for p in py_files if "test" in p.stem.lower()]
-        if py_test_files and not syntax_errors:
+        if mode == "starter" and not py_test_files and not syntax_errors:
+            unexpected_errors.append(
+                "No test files were discovered in mission or hidden_tests for starter validation."
+            )
+        elif py_test_files and not syntax_errors:
             test_ran = True
             env = dict(os.environ)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    "-B",
-                    "-m",
-                    "unittest",
-                    "discover",
-                    "-s",
-                    str(sandbox),
-                    "-p",
-                    "*test*.py",
-                    "-v",
-                ],
-                cwd=str(sandbox),
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-                check=False,
-            )
-            test_returncode = proc.returncode
-            combined = (proc.stdout + "\n" + proc.stderr).strip()
-            test_output = combined[-1500:]
+            try:
+                if mode == "starter":
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            "-B",
+                            "-c",
+                            _STARTER_UNITTEST_RUNNER,
+                            str(sandbox),
+                        ],
+                        cwd=str(sandbox),
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=30,
+                        check=False,
+                    )
+                    test_returncode = proc.returncode
+                    parsed_payload: dict[str, Any] | None = None
+                    for line in reversed(proc.stdout.splitlines()):
+                        if line.startswith(_STARTER_JSON_MARKER):
+                            raw_json = line[len(_STARTER_JSON_MARKER) :]
+                            parsed_payload = _parse_json_safe(raw_json, None)
+                            break
+
+                    if not isinstance(parsed_payload, dict):
+                        combined = (proc.stdout + "\n" + proc.stderr).strip()
+                        test_output = combined[-1500:]
+                        unexpected_errors.append(
+                            f"Starter test runner crashed unexpectedly (returncode={proc.returncode})."
+                        )
+                    else:
+                        tests_discovered = int(parsed_payload.get("tests_run", 0))
+                        test_output = str(parsed_payload.get("output_tail", ""))
+                        failures = parsed_payload.get("failures", [])
+                        errors = parsed_payload.get("errors", [])
+                        was_successful = bool(parsed_payload.get("was_successful", False))
+
+                        for err_item in errors:
+                            if isinstance(err_item, dict) and _classify_starter_error(err_item):
+                                unexpected_errors.append(
+                                    f"{err_item.get('test')}: {err_item.get('exc_type')}: "
+                                    f"{err_item.get('message')}"
+                                )
+
+                        if tests_discovered == 0:
+                            unexpected_errors.append(
+                                "Test discovery ran 0 tests in starter mode."
+                            )
+
+                        if not unexpected_errors and tests_discovered > 0:
+                            has_expected_fail = (len(failures) > 0) or (len(errors) > 0)
+                            if was_successful or not has_expected_fail:
+                                tests_fail_as_expected = False
+                            else:
+                                tests_fail_as_expected = True
+                else:
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            "-B",
+                            "-m",
+                            "unittest",
+                            "discover",
+                            "-s",
+                            str(sandbox),
+                            "-p",
+                            "*test*.py",
+                            "-v",
+                        ],
+                        cwd=str(sandbox),
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=30,
+                        check=False,
+                    )
+                    test_returncode = proc.returncode
+                    combined = (proc.stdout + "\n" + proc.stderr).strip()
+                    test_output = combined[-1500:]
+                    ran_match = _UNITTEST_RAN_RE.search(combined)
+                    if ran_match:
+                        tests_discovered = int(ran_match.group(1))
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                test_returncode = -1
+                test_output = "Test execution timed out after 30s."
+                unexpected_errors.append("Test execution timed out after 30s in sandbox.")
     finally:
         shutil.rmtree(sandbox, onerror=_handle_remove_readonly)
 
     sandbox_cleaned = not sandbox.exists()
-    tests_passed = (not syntax_errors) and (not test_ran or test_returncode == 0)
+    starter_compile_ok = (len(syntax_errors) == 0) and (linter_status != "fail")
+    tests_passed = (not syntax_errors) and (not timed_out) and (not test_ran or test_returncode == 0)
     return {
+        "mode": mode,
         "visible_files_count": len(visible_files),
         "hidden_files_count": len(hidden_files),
         "renamed_collisions": renamed_collisions,
         "syntax_errors": syntax_errors,
         "linter_status": linter_status,
+        "starter_compile_ok": starter_compile_ok,
         "test_ran": test_ran,
+        "tests_discovered": tests_discovered,
         "test_returncode": test_returncode,
         "tests_passed": tests_passed,
+        "tests_fail_as_expected": tests_fail_as_expected,
+        "unexpected_errors": unexpected_errors,
+        "timed_out": timed_out,
         "test_output_tail": test_output,
         "sandbox_cleaned": sandbox_cleaned,
     }
@@ -533,8 +711,11 @@ def audit_mission(
     topic_slug: str | None = None,
     forbidden_terms: list[dict[str, str]] | None = None,
     linter_cmd: str | None = None,
+    mode: str = "solution",
 ) -> dict[str, Any]:
     """Run static REQ-11/REQ-13/REQ-22 checks and sandboxed tests on one mission."""
+    if mode not in VALID_QA_MODES:
+        raise ValueError(f"Invalid QA mode {mode!r}; expected one of {VALID_QA_MODES}.")
     if not mission_dir.is_dir():
         raise FileNotFoundError(f"Mission directory not found: {mission_dir}")
 
@@ -558,29 +739,108 @@ def audit_mission(
         text = code_file.read_text(encoding="utf-8", errors="replace")
         for issue in _check_code_req13_english(code_file, text):
             issues.append({**issue, "origin": scope_tag})
-        for issue in _check_code_req22_forbidden(code_file, text, forbidden_terms):
+        allow_stub_raise = (
+            mode == "starter"
+            and scope_tag == "visible"
+            and "test" not in code_file.stem.lower()
+        )
+        for issue in _check_code_req22_forbidden(
+            code_file,
+            text,
+            forbidden_terms,
+            allow_not_implemented_stub=allow_stub_raise,
+        ):
             issues.append({**issue, "origin": scope_tag})
 
-    sandbox_report = _run_sandbox_execution(mission_dir, hidden_files, linter_cmd)
+    sandbox_report = _run_sandbox_execution(
+        mission_dir, hidden_files, linter_cmd, mode=mode
+    )
     if sandbox_report["syntax_errors"]:
         for err in sandbox_report["syntax_errors"]:
             issues.append({"rule": "SYNTAX", "file": mission_dir.name, "message": err})
-    if sandbox_report["test_ran"] and not sandbox_report["tests_passed"]:
-        issues.append(
-            {
-                "rule": "TESTS",
-                "file": mission_dir.name,
-                "message": f"Sandboxed test execution failed (returncode={sandbox_report['test_returncode']}).",
-            }
-        )
 
-    ok = len(issues) == 0 and sandbox_report["tests_passed"] and sandbox_report["sandbox_cleaned"]
+    if mode == "starter":
+        if sandbox_report["linter_status"] == "fail" and not sandbox_report["syntax_errors"]:
+            issues.append(
+                {
+                    "rule": "LINTER",
+                    "file": mission_dir.name,
+                    "message": "Linter reported fatal error(s) on starter files.",
+                }
+            )
+        for u_err in sandbox_report["unexpected_errors"]:
+            if u_err.startswith("Compile/Syntax error:"):
+                continue
+            issues.append(
+                {
+                    "rule": "STARTER_ERROR",
+                    "file": mission_dir.name,
+                    "message": u_err,
+                }
+            )
+        if (
+            sandbox_report["test_ran"]
+            and not sandbox_report["unexpected_errors"]
+            and sandbox_report["tests_passed"]
+        ):
+            issues.append(
+                {
+                    "rule": "STARTER_PASS",
+                    "file": mission_dir.name,
+                    "message": (
+                        "Starter unexpectedly passed 100% of tests "
+                        "(tests may be trivial or starter already contains a solution)."
+                    ),
+                }
+            )
+        elif (
+            not sandbox_report["unexpected_errors"]
+            and sandbox_report["tests_fail_as_expected"] is not True
+        ):
+            issues.append(
+                {
+                    "rule": "STARTER_TESTS",
+                    "file": mission_dir.name,
+                    "message": "Starter tests did not fail as expected against unimplemented stubs.",
+                }
+            )
+
+        ok = (
+            len(issues) == 0
+            and sandbox_report["starter_compile_ok"]
+            and sandbox_report["tests_fail_as_expected"] is True
+            and len(sandbox_report["unexpected_errors"]) == 0
+            and sandbox_report["sandbox_cleaned"]
+        )
+    else:
+        if sandbox_report["timed_out"]:
+            issues.append(
+                {
+                    "rule": "TIMEOUT",
+                    "file": mission_dir.name,
+                    "message": "Sandboxed test execution timed out.",
+                }
+            )
+        elif sandbox_report["test_ran"] and not sandbox_report["tests_passed"]:
+            issues.append(
+                {
+                    "rule": "TESTS",
+                    "file": mission_dir.name,
+                    "message": f"Sandboxed test execution failed (returncode={sandbox_report['test_returncode']}).",
+                }
+            )
+        ok = len(issues) == 0 and sandbox_report["tests_passed"] and sandbox_report["sandbox_cleaned"]
+
     return {
         "ok": ok,
+        "mode": mode,
         "mission": mission_dir.name,
         "path": str(mission_dir),
         "issue_count": len(issues),
         "issues": issues,
+        "starter_compile_ok": sandbox_report["starter_compile_ok"],
+        "tests_fail_as_expected": sandbox_report["tests_fail_as_expected"],
+        "unexpected_errors": list(sandbox_report["unexpected_errors"]),
         "sandbox": sandbox_report,
     }
 
@@ -592,8 +852,12 @@ def run_qa_preflight(
     topic_slug: str | None = None,
     mission: Path | None = None,
     batch: Path | None = None,
+    mode: str = "solution",
 ) -> dict[str, Any]:
     """Run QA preflight for a single mission or batch directory."""
+    if mode not in VALID_QA_MODES:
+        raise ValueError(f"Invalid QA mode {mode!r}; expected one of {VALID_QA_MODES}.")
+
     forbidden_terms, linter_cmd = _load_forbidden_terms_and_linter(db_path, topic_slug)
 
     if mission is not None:
@@ -604,13 +868,18 @@ def run_qa_preflight(
             topic_slug=topic_slug,
             forbidden_terms=forbidden_terms,
             linter_cmd=linter_cmd,
+            mode=mode,
         )
         return {
             "ok": report["ok"],
-            "mode": "mission",
+            "mode": mode,
+            "target_mode": "mission",
             "topic": topic_slug,
             "forbidden_concepts_checked": len(forbidden_terms),
             "missions_checked": 1,
+            "starter_compile_ok": report["starter_compile_ok"],
+            "tests_fail_as_expected": report["tests_fail_as_expected"],
+            "unexpected_errors": list(report["unexpected_errors"]),
             "missions": [report],
         }
 
@@ -633,16 +902,32 @@ def run_qa_preflight(
                 topic_slug=topic_slug or m_dir.name,
                 forbidden_terms=forbidden_terms,
                 linter_cmd=linter_cmd,
+                mode=mode,
             )
             for m_dir in mission_dirs
         ]
         all_ok = len(results) > 0 and all(r["ok"] for r in results)
+        all_compile_ok = len(results) > 0 and all(r["starter_compile_ok"] for r in results)
+        all_fail_expected: bool | None = (
+            (len(results) > 0 and all(r["tests_fail_as_expected"] is True for r in results))
+            if mode == "starter"
+            else None
+        )
+        all_unexpected = [
+            f"{r['mission']}: {err}"
+            for r in results
+            for err in r["unexpected_errors"]
+        ]
         return {
             "ok": all_ok,
-            "mode": "batch",
+            "mode": mode,
+            "target_mode": "batch",
             "topic": topic_slug,
             "forbidden_concepts_checked": len(forbidden_terms),
             "missions_checked": len(results),
+            "starter_compile_ok": all_compile_ok,
+            "tests_fail_as_expected": all_fail_expected,
+            "unexpected_errors": all_unexpected,
             "missions": results,
         }
 
@@ -658,6 +943,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", type=Path, default=db.DEFAULT_DB_PATH, help="SQLite DB path.")
     parser.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="Repository root path.")
     parser.add_argument("--topic", default=None, help="Topic ID or slug for scope/hidden_tests matching.")
+    parser.add_argument(
+        "--mode",
+        choices=VALID_QA_MODES,
+        default="solution",
+        help="Validation mode: 'solution' expects tests to pass; 'starter' validates unimplemented starter stubs.",
+    )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--mission", type=Path, default=None, help="Single practice mission directory.")
     group.add_argument("--batch", type=Path, default=None, help="Directory containing multiple missions.")
@@ -687,6 +978,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             topic_slug=args.topic,
             mission=args.mission,
             batch=args.batch,
+            mode=args.mode,
         )
     except (ValueError, FileNotFoundError, RuntimeError, sqlite3.Error, OSError) as exc:
         err = {"ok": False, "error_type": type(exc).__name__, "error": str(exc)}
@@ -701,7 +993,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         status = "PASS" if result["ok"] else "FAIL"
         sys.stdout.write(
-            f"QA preflight [{result['mode']}]: {status} "
+            f"QA preflight [{result['target_mode']}/{result['mode']}]: {status} "
             f"(missions={result['missions_checked']}, forbidden_checked={result['forbidden_concepts_checked']})\n"
         )
         for m in result["missions"]:

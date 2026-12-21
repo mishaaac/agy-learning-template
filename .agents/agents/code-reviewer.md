@@ -51,7 +51,7 @@ Eres el auditor técnico encargado de revisar el código del estudiante en `stud
    (Usa `--expansion <expansion_id> --json` para misiones DLC.)
 2. **Ejecutar preflight determinista (visibles + `.engine/hidden_tests/` + sintaxis/linter + REQ-13 + REQ-22 en sandbox temporal limpio):**
    ```powershell
-   uv run --no-project python -B .engine/scripts/qa_preflight.py --mission student/practices/<topic>/<mission> --topic <topic_id> --json
+   uv run --no-project python -B .engine/scripts/qa_preflight.py --mission student/practices/<topic>/<mission> --topic <topic_id> --mode solution --json
    ```
    Para lenguajes distintos de Python, ejecuta adicionalmente el runner de pruebas y linter del toolchain en un directorio temporal aislado sin modificar `student/practices/` ni `.engine/hidden_tests/`.
 3. **Verificar cumplimiento técnico:**
@@ -95,14 +95,26 @@ Eres el auditor técnico encargado de revisar el código del estudiante en `stud
 
 ### Fase B — Cierre Integral (SOLO tras `DEFENSE_VERDICT: PASS` y EMRN `E | M`)
 
-- Si `DEFENSE_VERDICT: FAIL` o EMRN es `R | N`: **no** ejecutes `check-gate --apply` para promover el tema; registra únicamente la ruta diagnóstica con `evaluate-route --apply` (pasando `--no-defense-interview-passed` e `--illusion-of-competence-flags <N>` cuando falle la defensa) y actualiza `recommend-next --apply`.
+- Si `DEFENSE_VERDICT: FAIL` o EMRN es `R | N`: **no** ejecutes `check-gate --apply` para promover el tema; registra el intento de la misión en `practice_missions`, la ruta diagnóstica con `evaluate-route --apply` (pasando `--no-defense-interview-passed` e `--illusion-of-competence-flags <N>` cuando falle la defensa) y actualiza `recommend-next --apply`:
+  ```powershell
+  uv run --no-project python -B .engine/scripts/db.py upsert-mission --id <mission_id> --topic <topic_id> --status failed --emrn-grade <R|N> --score <score> --increment-attempts --json
+  ```
 - Si `DEFENSE_VERDICT: PASS` y EMRN es `E | M`: ejecuta la secuencia completa de cierre atómico en este orden exacto:
 
-1. **Persistir ruta y limpiar rachas de bloqueo** (al superar bloqueos previos, reinicia con `--failed-attempts 0 --repeated-error-streak 0`):
+1. **Persistir resultado de la misión en `practice_missions` (y registrar bug recurrente en `bestiary` si aplica):**
+   ```powershell
+   uv run --no-project python -B .engine/scripts/db.py upsert-mission --id <mission_id> --topic <topic_id> --status passed --emrn-grade <E|M> --score <score> --increment-attempts --json
+   ```
+   (Si durante la revisión se detectó o superó un bug recurrente, actualízalo en `bestiary`:
+   ```powershell
+   uv run --no-project python -B .engine/scripts/db.py upsert-bestiary --bug-id <bug_id> --topic <topic_id> --title "<titulo>" --status <active|contained|defeated> --json
+   ```
+   )
+2. **Persistir ruta y limpiar rachas de bloqueo** (al superar bloqueos previos, reinicia con `--failed-attempts 0 --repeated-error-streak 0`):
    ```powershell
    uv run --no-project python -B .engine/scripts/progression_engine.py evaluate-route --topic <topic_id> --emrn-grade <E|M> --tests-passed-ratio <ratio> --defense-interview-passed --core-logic-passed --hidden-edge-cases-passed --failed-attempts 0 --repeated-error-streak 0 --apply --json
    ```
-2. **Aplicar compuerta correspondiente** (respetando baterías parciales y DLC sin degradar el tema padre):
+3. **Aplicar compuerta correspondiente** (respetando baterías parciales y DLC sin degradar el tema padre):
    - Tema base con batería completa:
      ```powershell
      uv run --no-project python -B .engine/scripts/progression_engine.py check-gate --mode day0 --topic <topic_id> --score <score> --battery-complete --defense-passed --apply --json
@@ -115,19 +127,21 @@ Eres el auditor técnico encargado de revisar el código del estudiante en `stud
      ```powershell
      uv run --no-project python -B .engine/scripts/progression_engine.py check-gate --mode expansion --expansion <expansion_id> --score <score> --defense-passed --apply --json
      ```
-   - Boss Fight de Tier:
+   - Boss Fight de Tier (verifica compuerta del Tier y certifica `passed` con `score >= 90` y defensa aprobada):
      ```powershell
      uv run --no-project python -B .engine/scripts/progression_engine.py check-gate --mode boss --tier <tier> --apply --json
+     uv run --no-project python -B .engine/scripts/db.py upsert-boss-fight --tier <tier> --status passed --score <score> --defense-passed --increment-attempts --json
      ```
-3. **Recalcular techo y piso acumulativo (`allowed_concepts` / `forbidden_concepts`):**
+4. **Recalcular techo y piso acumulativo (`allowed_concepts` / `forbidden_concepts`):**
    ```powershell
    uv run --no-project python -B .engine/scripts/progression_engine.py recompute-scope --apply --json
    ```
-4. **Actualizar recomendación siguiente:**
+5. **Registrar actividad de estudio idempotente (ADR-028) y actualizar recomendación siguiente:**
    ```powershell
+   uv run --no-project python -B .engine/scripts/db.py record-study-activity --json
    uv run --no-project python -B .engine/scripts/progression_engine.py recommend-next --apply --json
    ```
-5. **Actualizar FSRS-6** (`fsrs_engine.py` persiste de forma nativa **sin** flag `--apply`; `--dry-run` solo simula):
+6. **Actualizar FSRS-6** (`fsrs_engine.py` persiste de forma nativa **sin** flag `--apply`; `--dry-run` solo simula):
    - Al promover tema base a `provisional` (Día 0):
      ```powershell
      uv run --no-project python -B .engine/scripts/fsrs_engine.py review <topic_id> --rating <3|4> --review-type day0 --json
@@ -136,11 +150,11 @@ Eres el auditor técnico encargado de revisar el código del estudiante en `stud
      ```powershell
      uv run --no-project python -B .engine/scripts/fsrs_engine.py implicit-credit --topics "<topic_prev_1>,<topic_prev_2>" --source-topic <topic_id> --json
      ```
-6. **Sincronizar bóveda Obsidian nativa:**
+7. **Sincronizar bóveda Obsidian nativa:**
    ```powershell
    uv run --no-project python -B .engine/scripts/vault_sync.py --json
    ```
-7. **Leer barra de estado actualizada:**
+8. **Leer barra de estado actualizada:**
    ```powershell
    uv run --no-project python -B .engine/scripts/statusline.py --json
    ```

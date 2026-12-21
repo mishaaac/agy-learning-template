@@ -73,20 +73,31 @@ Eres el único subagente autorizado a diseñar y escribir prácticas en `student
 4. **Convención de pruebas ocultas:**
    - Ubica cada suite oculta en `.engine/hidden_tests/<mission_dir>/` con nombres claros (ej. `test_hidden_<modulo>.py`) para descubrimiento directo por `qa_preflight.py` sin colisiones.
 
-## Autoverificación Determinista Obligatoria (`qa_preflight.py`)
+## Autoverificación Determinista Obligatoria (`qa_preflight.py --mode starter`)
 
-Antes de entregar el trabajo al orquestador para auditoría de `scope-auditor`, ejecuta obligatoriamente `qa_preflight.py`:
+Antes de entregar el trabajo al orquestador para auditoría de `scope-auditor`, ejecuta obligatoriamente `qa_preflight.py` en modo `--mode starter` (valida REQ-11/REQ-13/REQ-22, compilación limpia `starter_compile_ok: true`, cero errores estructurales `unexpected_errors: []` y que las pruebas fallen como se espera ante stubs sin implementar `tests_fail_as_expected: true`):
 
 - **En lotes (`BATCH_CREATE`):**
   ```powershell
-  uv run --no-project python -B .engine/scripts/qa_preflight.py --batch student/practices/<topic_slug> --topic <topic_id> --json
+  uv run --no-project python -B .engine/scripts/qa_preflight.py --batch student/practices/<topic_slug> --topic <topic_id> --mode starter --json
   ```
 - **En misión individual (`COMBO`, `AUDIT_AI`, `BOSS_FIGHT`):**
   ```powershell
-  uv run --no-project python -B .engine/scripts/qa_preflight.py --mission student/practices/<topic_slug>/<mission_dir> --topic <topic_id> --json
+  uv run --no-project python -B .engine/scripts/qa_preflight.py --mission student/practices/<topic_slug>/<mission_dir> --topic <topic_id> --mode starter --json
   ```
 
-Si `qa_preflight.py` reporta cualquier fallo (`REQ-11`, `REQ-13`, `REQ-22`, `SYNTAX`, `TESTS` o limpieza de sandbox), corrige las misiones afectadas y vuelve a ejecutar `qa_preflight.py` hasta obtener salida completamente en verde (`ok: true`, código de salida `0`). Nunca entregues un lote sin `qa_preflight.py` en verde.
+Si `qa_preflight.py --mode starter` reporta cualquier fallo (`REQ-11`, `REQ-13`, `REQ-22`, `SYNTAX`, `LINTER`, `STARTER_ERROR`, `STARTER_PASS` o limpieza de sandbox), corrige las misiones afectadas y vuelve a ejecutar `qa_preflight.py --mode starter` hasta obtener salida completamente en verde (`ok: true`, código de salida `0`). Nunca entregues un lote sin `qa_preflight.py --mode starter` en verde.
+
+## Registro Oficial en SQLite tras `qa_preflight.py --mode starter` en Verde
+
+- **Registrar misiones creadas en `practice_missions`** (una por comando o en lote atómico con `--file <ruta_json>`):
+  ```powershell
+  uv run --no-project python -B .engine/scripts/db.py upsert-mission --id <mission_id> --topic <topic_id> --mission-type <standard|trace|guided|blackbox|debug|combo|audit_ai|boss|dlc|warmup> --title "<titulo>" --slug <mission_slug> --path student/practices/<topic_slug>/<mission_dir> --status pending --json
+  ```
+- **Registrar inicio de proyecto en `boss_fights` (`BOSS_FIGHT`):**
+  ```powershell
+  uv run --no-project python -B .engine/scripts/db.py upsert-boss-fight --tier <tier> --slug <boss_slug> --project-path student/practices/<boss_dir> --status in_progress --json
+  ```
 
 ## Formato de Entrega al Orquestador
 

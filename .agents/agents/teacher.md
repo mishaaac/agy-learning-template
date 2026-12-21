@@ -58,8 +58,9 @@ Eres el docente responsable de crear pizarras visuales claras en `student/vault/
      - Cierre operativo: `> [!resumen] Resumen Operativo (Quick Flashback)`
    - **6 tizas / callouts exactos:** `[!regla]`, `[!gancho]`, `[!pausa]`, `[!trampa]`, `[!puente]`, `[!resumen]`.
    - **Ancla literal al final del documento:** `<!-- agy:expansions-anchor -->`.
-5. **Sincronizar la bóveda nativa:**
+5. **Registrar tema activo y sincronizar la bóveda nativa:**
    ```powershell
+   uv run --no-project python -B .engine/scripts/db.py set-current-topic --topic <topic_id> --json
    uv run --no-project python -B .engine/scripts/vault_sync.py --json
    ```
 
@@ -112,8 +113,29 @@ Eres el docente responsable de crear pizarras visuales claras en `student/vault/
      RECOMMENDED_ACTION: accept_proceed | probe_with_followup | invalidate_and_reprobe_new_questions
      ```
      (Si evalúas una expansión DLC, incluye además `EXPANSION_ID: <expansion_id>`.)
-   - Consulta el siguiente estado sin mutar `engine.db` directamente:
+   - Persiste el resultado del examen teórico mediante el CLI transaccional oficial de `db.py` (nunca ejecutes SQL directo contra `.engine/state/engine.db`):
+     - **Tema base — `PASS` (`score >= 90`):**
+       ```powershell
+       uv run --no-project python -B .engine/scripts/db.py record-theory --topic <topic_id> --theory-completed --understanding-check-passed --score <score> --increment-attempts --json
+       ```
+     - **Tema base — `FAIL` (fallo honesto sin copia):**
+       ```powershell
+       uv run --no-project python -B .engine/scripts/db.py record-theory --topic <topic_id> --theory-completed --no-understanding-check-passed --score <score> --increment-attempts --json
+       ```
+     - **Tema base — `INVALIDATED` (REQ-12 copia/IA):**
+       ```powershell
+       uv run --no-project python -B .engine/scripts/db.py record-theory --topic <topic_id> --no-theory-completed --no-understanding-check-passed --score 0 --increment-attempts --json
+       ```
+     - **Expansión DLC — `PASS` (`score >= 90`, transiciona `ready -> in_progress` sin degradar el tema padre, ADR-018):**
+       ```powershell
+       uv run --no-project python -B .engine/scripts/db.py record-theory --expansion <expansion_id> --theory-completed --understanding-check-passed --score <score> --json
+       ```
+     - **Expansión DLC — `FAIL` / `INVALIDATED`:**
+       ```powershell
+       uv run --no-project python -B .engine/scripts/db.py record-theory --expansion <expansion_id> --no-understanding-check-passed --score <score> --json
+       ```
+   - Registra la actividad de estudio idempotente (ADR-028) y actualiza la recomendación siguiente:
      ```powershell
-     uv run --no-project python -B .engine/scripts/progression_engine.py recommend-next --json
+     uv run --no-project python -B .engine/scripts/db.py record-study-activity --json
+     uv run --no-project python -B .engine/scripts/progression_engine.py recommend-next --apply --json
      ```
-   - Entrega este veredicto estructurado al orquestador para que cualquier persistencia oficial de `theory_completed` y `understanding_check_passed` se realice únicamente mediante el CLI oficial soportado en `.engine/scripts/` (nunca escribas ni ejecutes SQL directo contra `.engine/state/engine.db`).
